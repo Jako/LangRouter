@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-24
+
+### Changed
+
+- Use `302 Found` as default response code of new installations
+- Redirect a culture key without a trailing slash, i.e. /de to /de/
+- Redirect to the language URL, if the detected context is already active
+- Redirect POST requests with a 307 to keep the submitted data
+
+### Fixed
+
+- Fix the detection of the culture key in the URL and of the browser language
+- Fix redirect loops
+- Fix errors with an array query parameter, an empty default context and PHP 5.6
+
 ## [1.4.3] - 2024-01-09
 
 ### Fixed

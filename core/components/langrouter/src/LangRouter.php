@@ -3,7 +3,7 @@
  * LangRouter
  *
  * Copyright 2012-2014 by Grzegorz Adamiak <https://github.com/gadamiak>
- * Copyright 2015-2024 by Thomas Jakobi <office@treehillstudio.com>
+ * Copyright 2015-2026 by Thomas Jakobi <office@treehillstudio.com>
  *
  * @package langrouter
  * @subpackage classfile
@@ -41,7 +41,7 @@ class LangRouter
      * The version
      * @var string $version
      */
-    public $version = '1.4.3';
+    public $version = '1.5.0';
 
     /**
      * The class options
@@ -58,7 +58,6 @@ class LangRouter
     public function __construct(modX &$modx, $options = [])
     {
         $this->modx =& $modx;
-        $this->namespace = $this->getOption('namespace', $options, $this->namespace);
 
         $corePath = $this->getOption('core_path', $options, $this->modx->getOption('core_path', null, MODX_CORE_PATH) . 'components/' . $this->namespace . '/');
         $assetsPath = $this->getOption('assets_path', $options, $this->modx->getOption('assets_path', null, MODX_ASSETS_PATH) . 'components/' . $this->namespace . '/');
@@ -94,7 +93,7 @@ class LangRouter
                 xPDO::OPT_CACHE_KEY => $this->namespace,
                 xPDO::OPT_CACHE_HANDLER => $this->modx->getOption('cache_resource_handler', null, $this->modx->getOption(xPDO::OPT_CACHE_HANDLER, null, 'xPDOFileCache')),
             ],
-            'response_code' => $this->getOption('response_code', $options, 'HTTP/1.1 301 Moved Permanently'),
+            'response_code' => $this->getOption('response_code', $options, 'HTTP/1.1 302 Found'),
         ]);
 
         $lexicon = $this->modx->getService('lexicon', 'modLexicon');
@@ -135,16 +134,23 @@ class LangRouter
     {
         $contextmap = array();
         foreach ($contexts as $context) {
+            $context = trim($context);
+            if ($context === '') {
+                continue;
+            }
             $ctx = $this->modx->getContext($context);
             if (isset($ctx->config['cultureKey'])) {
-                $contextmap[$ctx->config['cultureKey']] = trim($context);
+                $contextmap[$ctx->config['cultureKey']] = $context;
             } else {
                 $this->modx->log(xpdo::LOG_LEVEL_ERROR, 'No cultureKey exists in the "' . $context . '" context!', '', 'LangRouter');
             }
             if (isset($ctx->config['cultureKeyAliases'])) {
                 $cultureKeyAliases = explode(',', $ctx->config['cultureKeyAliases']);
                 foreach ($cultureKeyAliases as $cultureKeyAlias) {
-                    $contextmap[$cultureKeyAlias] = trim($context);
+                    $cultureKeyAlias = trim($cultureKeyAlias);
+                    if ($cultureKeyAlias !== '') {
+                        $contextmap[$cultureKeyAlias] = $context;
+                    }
                 }
             }
         }
@@ -163,7 +169,7 @@ class LangRouter
                 "\nREQUEST_URI:   " . htmlspecialchars($this->modx->getOption('REQUEST_URI', $_SERVER, '')) .
                 "\nREDIRECT_URI:  " . htmlspecialchars($this->modx->getOption('REDIRECT_URI', $_SERVER, '')) .
                 "\nQUERY_STRING:  " . htmlspecialchars($this->modx->getOption('QUERY_STRING', $_SERVER, '')) .
-                "\nq:             " . htmlspecialchars($this->modx->getOption('REQUEST_URI', $_REQUEST, '')) .
+                "\nq:             " . htmlspecialchars($this->modx->getOption($this->modx->getOption('request_param_alias', null, 'q'), $_REQUEST, '')) .
                 "\nContext:       " . (($this->modx->context) ? $this->modx->context->get('key') : '- none -') .
                 "\nSite start:    " . (($this->modx->context) ? $this->modx->context->getOption('site_start') : $this->modx->getOption('site_start')),
                 '', 'LangRouter');
@@ -201,35 +207,82 @@ class LangRouter
 
     /**
      * Detects client language preferences and returns associative array sorted
-     * by importance (q factor)
+     * by importance (q factor). Languages with the same q factor keep the order
+     * of the Accept-Language header, languages with q=0 are not acceptable.
      *
      * @return array
      */
     public function clientLangDetect()
     {
-        $langs = array();
+        $items = array();
 
         if (isset($_SERVER['HTTP_ACCEPT_LANGUAGE'])) {
-            // break up string into pieces (languages and q factors)
-            preg_match_all('/([a-z]{1,8}(-[a-z]{1,8})?)\s*(;\s*q\s*=\s*(1|0\.[0-9]+))?/i', $_SERVER['HTTP_ACCEPT_LANGUAGE'], $lang_parse);
-
-            if (count($lang_parse[1])) {
-                $langs = array_combine($lang_parse[1], $lang_parse[4]);
-
-                // set default to 1 (or decremented by 0.01) for any language without q factor
-                $q = 1;
-                foreach ($langs as $lang => $val) {
-                    if ($val === '') {
-                        $langs[$lang] = $q;
-                        $q = strval($q - 0.01);
-                    } else {
-                        $q = strval($val - 0.01);
+            foreach (explode(',', $_SERVER['HTTP_ACCEPT_LANGUAGE']) as $index => $part) {
+                $params = explode(';', $part);
+                $lang = trim(array_shift($params));
+                if (!preg_match('/^[a-z]{1,8}([-_][a-z0-9]{1,8})*$/i', $lang)) {
+                    continue;
+                }
+                $q = 1.0;
+                foreach ($params as $param) {
+                    if (preg_match('/^\s*q\s*=\s*([01](\.\d*)?)\s*$/i', $param, $matches)) {
+                        $q = (float)$matches[1];
                     }
                 }
-                arsort($langs, SORT_NUMERIC);
+                if ($q > 0) {
+                    $items[] = array($lang, $q, $index);
+                }
+            }
+            usort($items, function ($a, $b) {
+                if ($a[1] != $b[1]) {
+                    return ($a[1] > $b[1]) ? -1 : 1;
+                }
+                return $a[2] - $b[2];
+            });
+        }
+
+        $langs = array();
+        foreach ($items as $item) {
+            if (!isset($langs[$item[0]])) {
+                $langs[$item[0]] = $item[1];
             }
         }
         return $langs;
+    }
+
+    /**
+     * Find the culture key that matches a client language best: the same tag,
+     * then a shortened tag, then any culture key with the same primary language
+     *
+     * @param string $lang
+     * @param array $contextmap
+     * @return string|null
+     */
+    protected function matchCultureKey($lang, $contextmap)
+    {
+        $cultureKeys = array();
+        foreach (array_keys($contextmap) as $cultureKey) {
+            $normalized = strtolower(str_replace('_', '-', $cultureKey));
+            if (!isset($cultureKeys[$normalized])) {
+                $cultureKeys[$normalized] = $cultureKey;
+            }
+        }
+
+        $subtags = explode('-', strtolower(str_replace('_', '-', $lang)));
+        $primary = $subtags[0];
+        while (count($subtags)) {
+            $tag = implode('-', $subtags);
+            if (isset($cultureKeys[$tag])) {
+                return $cultureKeys[$tag];
+            }
+            array_pop($subtags);
+        }
+        foreach ($cultureKeys as $normalized => $cultureKey) {
+            if (strpos($normalized, $primary . '-') === 0) {
+                return $cultureKey;
+            }
+        }
+        return null;
     }
 
     /**
@@ -240,27 +293,21 @@ class LangRouter
      */
     public function contextKeyDetect($contextmap)
     {
-        $clientLangs = array_flip($this->clientLangDetect());
-
-        $clientCultureKeys = array();
-        foreach ($contextmap as $k => $v) {
-            $context = preg_split('/[-_]/', $k);
-            $matches = preg_grep('/^' . $context[0] . '/', $clientLangs);
-            if (count($matches) > 0) {
-                // Get the q factor of the current clientLang
-                $clientCultureKeys[$k] = floatval(key($matches));
+        $cultureKey = null;
+        foreach (array_keys($this->clientLangDetect()) as $lang) {
+            $cultureKey = $this->matchCultureKey($lang, $contextmap);
+            if ($cultureKey !== null) {
+                break;
             }
         }
-        arsort($clientCultureKeys, SORT_NUMERIC);
 
-        if (count($clientCultureKeys)) {
-            $cultureKey = key($clientCultureKeys);
+        if ($cultureKey !== null) {
             $contextKey = $contextmap[$cultureKey];
             $this->logDump($cultureKey, 'Detected culture key');
             $this->logDump($contextKey, 'Detected context key');
         } else {
             // Use default context key
-            $contextKey = trim( $this->modx->getOption('langrouter.contextDefault', null, $this->modx->getOption('babel.contextDefault', null, 'web'), true));
+            $contextKey = trim( $this->modx->getOption('langrouter.contextDefault', null, $this->modx->getOption('babel.contextDefault', null, 'web', true), true));
             $this->logDump($contextKey, 'Default context key');
         }
         return $contextKey;

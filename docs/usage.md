@@ -8,26 +8,31 @@ contexts.
    of that language, i.e. `en` as **context key** and `English` as **context
    name** when the cultureKey is `en`.
 2. Create the context setting **base_url** in each context and set it to `/`.
+   If MODX is installed in a subfolder, set it to that folder, i.e.
+   `/subfolder/`.
 3. Create the context setting **cultureKey** in each context and set it to the
    according cultureKey, i.e. `en`.
-4. For each context create a **site_url** context setting and fill it with the
+4. Optionally create the context setting **cultureKeyAliases** in each context
+   and set it to a comma-separated list of other culture keys to which this
+   context should respond, i.e. `de,nl`.
+5. For each context create a **site_url** context setting and fill it with the
    following value: `{url_scheme}{http_host}{base_url}{cultureKey}/`. MODX
    handles the placeholder replacements in that setting on its own.
-5. Fill the MODX system setting **babel.contextDefault** with the context key of
+6. Fill the MODX system setting **babel.contextDefault** with the context key of
    the default language, if you did not fill this during the installation of
    LangRouter.
-6. In head section of the template insert the following line `<base
+7. In head section of the template insert the following line `<base
    href="[[!++site_url]]">`.
-7. Include the static files from the assets folder in your installation with
+8. Include the static files from the assets folder in your installation with
    `[[++assets_url]]path/to/static_file`, i.e. `<link
    href="[[++assets_url]]css/site.css" rel="stylesheet">` or `<img
-   src="[[++assets_url]]images/whatever.jpg" … >`. You could use
+   src="[[++assets_url]]images/whatever.jpg" … >`. You can use
    `[[++base_url]]path/to/static_file`, if your assets are not located inside the
    assets folder.
-8. Set the MODX system setting **link_tag_scheme** to `-1` (URL is relative to
+9. Set the MODX system setting **link_tag_scheme** to `-1` (URL is relative to
    site_url)
 
-To create these settings easily, you could use the [Cross Contexts
+To create these settings easily, you can use the [Cross Contexts
 Settings](https://modx.com/extras/package/crosscontextssettings) extra available
 on MODX Extras.
 
@@ -35,26 +40,71 @@ on MODX Extras.
 
 Example settings for an `en` context
 
-| Context setting | Value                                            |
-|-----------------|--------------------------------------------------|
-| base_url        | `/`                                              |
-| cultureKey      | `en`                                             |
-| site_url        | `{url_scheme}{http_host}{base_url}{cultureKey}/` |
+| Context setting   | Value                                            |
+|-------------------|--------------------------------------------------|
+| base_url          | `/`                                              |
+| cultureKey        | `en`                                             |
+| cultureKeyAliases | `de,nl`                                          |
+| site_url          | `{url_scheme}{http_host}{base_url}{cultureKey}/` |
+
+## How the language is chosen
+
+1. If the URL starts with a culture key or a culture key alias, i.e.
+   `/de/page`, the according context is used. The case doesn't matter.
+2. Otherwise the languages of the browser (`Accept-Language` header) are checked
+   in the order of their preference. An exact match wins, then a shorter tag
+   (`de-AT` matches `de`), then another region of the same language (`de`
+   matches `de-CH`).
+3. If no browser language matches, the default context is used.
+
+In the second and third case the visitor is redirected to the URL of that
+context, using the response code of `langrouter.response_code`. Requests other
+than `GET` and `HEAD`, i.e. `POST`, are redirected with a `307`, which keeps
+the submitted data.
+
+A `GET` or `HEAD` request of a culture key without a trailing slash, i.e. `/de`,
+is always redirected to `/de/` with a `301`. So a resource in the site root with
+the same alias as a culture key can't be reached without a URL suffix.
+
+!!! note
+
+    Browsers cache a `301` redirect. The default is `HTTP/1.1 302 Found` since
+    LangRouter 1.5.0, but an upgrade keeps the existing value of
+    `langrouter.response_code`.
+    Clear the site cache after changing the culture keys or aliases of a context.
+
+!!! warning "The context web as a language context"
+
+    Since LangRouter 1.5.0 visitors are also redirected if the detected context
+    is `web` and the requested URL differs from its **site_url**, i.e. if the
+    **site_url** contains the culture key. Without the culture key nothing
+    changes for that context.
 
 ## System settings
 
 LangRouter uses the following system settings in the namespace `langrouter`:
 
-| Key                      | Description                                                                                                                         | Default                          |
-|--------------------------|-------------------------------------------------------------------------------------------------------------------------------------|----------------------------------|
-| langrouter.debug         | Log debug information in the MODX ystem log.                                                                                        | No                               |
-| langrouter.response_code | Response code for the redirect to the right context, if the culture key is not set.                                                 | `HTTP/1.1 301 Moved Permanently` |
-| langrouter.contextKeys   | **(optional)** Comma separated list of context keys which could be switched to. Defaults to the `babel.contextKeys` system setting. | -                                |
+| Key                       | Name            | Description                                                                         | Default                          |
+|---------------------------|-----------------|-------------------------------------------------------------------------------------|----------------------------------|
+| langrouter.contextDefault | Default Context | Default Context for LangRouter (supersedes babel.contextDefault system setting).    | babel.contextDefault, then `web` |
+| langrouter.contextKeys    | Context Keys    | Comma-separated list of context keys LangRouter should route to.                    | babel.contextKeys                |
+| langrouter.debug          | Debug           | Log debug information in MODX error log.                                            | No                               |
+| langrouter.response_code  | Response Code   | Response code for the redirect to the right context, if the culture key is not set. | HTTP/1.1 302 Found               |
 
-!!! caution 
-    Please don't activate the **friendly_urls_strict** MODX system setting, if you use LangRouter. That could cause nasty redirect loops.
-    
-## Usage with other extras 
+!!! danger "Redirect loops possible"
+
+    Please don't activate the **friendly_urls_strict** MODX system setting, if
+    you use LangRouter. That can cause nasty redirect loops.
+
+## Usage with other extras
+
+!!! warning "Other routing plugins"
+
+    Other plugins that route requests or switch contexts on the
+    `OnHandleRequest` event, i.e. SmartRouting, can conflict with LangRouter.
+    A typical symptom is that a URL with a culture key, i.e. `/de/`, shows the
+    pages of another context. Use only one of these plugins, or make sure that
+    they don't handle the same requests.
 
 Some extras settings have to be changed to work well with LangRouter (and other
 routing plugins):
@@ -65,9 +115,9 @@ Please set the system setting `phpthumbof.cache_url` to `/`. Otherwise, the
 generated thumbnail path of the snippet/output filter will contain the
 `{base_url}{cultureKey}` prefix.
 
-Then you need an additional .htaccess rule that removes this prefix. You have to
-change the list of culture keys in the following example. It has to be inserted
-before the friendly URLs part:
+On the other hand, you can add an additional .htaccess rule that removes this
+prefix. In the following example, you need to change the list of culture keys.
+It must be inserted before the friendly URLs part:
 
 ```
 RewriteCond %{REQUEST_FILENAME} !-d
