@@ -38,6 +38,17 @@
         "value": ""
       },
       {
+        "key": "detectBrowserLanguage",
+        "type": "combo-boolean",
+        "area": "system",
+        "value": "1"
+      },
+      {
+        "key": "excludedContexts",
+        "area": "system",
+        "value": ""
+      },
+      {
         "key": "contextDefault",
         "area": "system",
         "value": ""

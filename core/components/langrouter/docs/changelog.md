@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.6.0] - TBA
 
+### Added
+
+- System setting langrouter.excludedContexts to disable LangRouter on certain contexts
+- System setting langrouter.detectBrowserLanguage to turn off the redirect by the browser language
+
 ## [1.5.0] - 2026-12-24
 
 ### Changed

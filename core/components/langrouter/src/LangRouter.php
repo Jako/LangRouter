@@ -125,6 +125,18 @@ class LangRouter
     }
 
     /**
+     * Check if LangRouter is disabled on a context
+     *
+     * @param string $context
+     * @return bool
+     */
+    public function isExcludedContext($context)
+    {
+        $excludedContexts = explode(',', (string)$this->modx->getOption('langrouter.excludedContexts', null, ''));
+        return in_array($context, array_map('trim', $excludedContexts), true);
+    }
+
+    /**
      * Get contexts and their cultureKeys
      *
      * @param array $contexts
@@ -135,7 +147,7 @@ class LangRouter
         $contextmap = array();
         foreach ($contexts as $context) {
             $context = trim($context);
-            if ($context === '') {
+            if ($context === '' || $this->isExcludedContext($context)) {
                 continue;
             }
             $ctx = $this->modx->getContext($context);
@@ -286,6 +298,17 @@ class LangRouter
     }
 
     /**
+     * Check if the context is detected by the browser language, if the URL
+     * contains no culture key
+     *
+     * @return bool
+     */
+    public function detectsBrowserLanguage()
+    {
+        return (bool)$this->modx->getOption('langrouter.detectBrowserLanguage', null, true);
+    }
+
+    /**
      * Detect a context key
      *
      * @param array $contextmap
@@ -294,7 +317,8 @@ class LangRouter
     public function contextKeyDetect($contextmap)
     {
         $cultureKey = null;
-        foreach (array_keys($this->clientLangDetect()) as $lang) {
+        $langs = $this->detectsBrowserLanguage() ? array_keys($this->clientLangDetect()) : array();
+        foreach ($langs as $lang) {
             $cultureKey = $this->matchCultureKey($lang, $contextmap);
             if ($cultureKey !== null) {
                 break;

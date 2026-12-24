@@ -20,7 +20,8 @@ class OnHandleRequest extends Plugin
     {
         if ($this->modx->context->get('key') == 'mgr' ||
             (defined('MODX_API_MODE') && MODX_API_MODE) ||
-            (defined('MODX_CONNECTOR_INCLUDED') && MODX_CONNECTOR_INCLUDED)
+            (defined('MODX_CONNECTOR_INCLUDED') && MODX_CONNECTOR_INCLUDED) ||
+            $this->langrouter->isExcludedContext($this->modx->context->get('key'))
         ) {
             return false;
         }
@@ -105,8 +106,10 @@ class OnHandleRequest extends Plugin
                         if (urldecode($siteUrl) != urldecode($currentUrl)) {
                             // Redirect to valid context
                             $this->langrouter->logMessage('Redirect to ' . $siteUrl);
-                            // The target depends on the browser language
-                            header('Vary: Accept-Language', false);
+                            if ($this->langrouter->detectsBrowserLanguage()) {
+                                // The target depends on the browser language
+                                header('Vary: Accept-Language', false);
+                            }
                             // A 307 keeps the method and the body of i.e. a POST request
                             $responseCode = $this->isGetRequest() ? $this->langrouter->getOption('response_code') : 'HTTP/1.1 307 Temporary Redirect';
                             $this->modx->sendRedirect($siteUrl, ['responseCode' => $responseCode]);

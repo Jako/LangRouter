@@ -57,6 +57,11 @@ Example settings for an `en` context
    matches `de-CH`).
 3. If no browser language matches, the default context is used.
 
+Set `langrouter.detectBrowserLanguage` to No to skip the second step. A URL
+without a culture key then always uses the default context. So the default
+language can stay at `/`, if the **site_url** of its context contains no culture
+key.
+
 In the second and third case the visitor is redirected to the URL of that
 context, using the response code of `langrouter.response_code`. Requests other
 than `GET` and `HEAD`, i.e. `POST`, are redirected with a `307`, which keeps
@@ -80,16 +85,33 @@ the same alias as a culture key can't be reached without a URL suffix.
     **site_url** contains the culture key. Without the culture key nothing
     changes for that context.
 
+## Disable LangRouter on certain contexts
+
+List the context keys in the system setting `langrouter.excludedContexts`, i.e.
+for a context with its own domain or for an API. LangRouter does nothing for
+requests of these contexts, and it doesn't redirect visitors to them, even if
+they are listed in `langrouter.contextKeys` or `babel.contextKeys`. Their
+culture key URLs, i.e. `/fr/`, aren't routed anymore either.
+
+Don't exclude the default context. Don't exclude the context that MODX loads in
+`index.php` (normally `web`) if it serves the other languages too, as this
+disables LangRouter for all of them.
+
+If another plugin switches to such a context on the `OnHandleRequest` event, it
+has to run before LangRouter. Clear the site cache after changing the setting.
+
 ## System settings
 
 LangRouter uses the following system settings in the namespace `langrouter`:
 
-| Key                       | Name            | Description                                                                         | Default                          |
-|---------------------------|-----------------|-------------------------------------------------------------------------------------|----------------------------------|
-| langrouter.contextDefault | Default Context | Default Context for LangRouter (supersedes babel.contextDefault system setting).    | babel.contextDefault, then `web` |
-| langrouter.contextKeys    | Context Keys    | Comma-separated list of context keys LangRouter should route to.                    | babel.contextKeys                |
-| langrouter.debug          | Debug           | Log debug information in MODX error log.                                            | No                               |
-| langrouter.response_code  | Response Code   | Response code for the redirect to the right context, if the culture key is not set. | HTTP/1.1 302 Found               |
+| Key                              | Name                    | Description                                                                         | Default                          |
+|----------------------------------|-------------------------|-------------------------------------------------------------------------------------|----------------------------------|
+| langrouter.contextDefault        | Default Context         | Default Context for LangRouter (supersedes babel.contextDefault system setting).    | babel.contextDefault, then `web` |
+| langrouter.contextKeys           | Context Keys            | Comma-separated list of context keys LangRouter should route to.                    | babel.contextKeys                |
+| langrouter.debug                 | Debug                   | Log debug information in MODX error log.                                            | No                               |
+| langrouter.detectBrowserLanguage | Detect Browser Language | Redirect by the browser language, if the culture key is not set.                    | Yes                              |
+| langrouter.excludedContexts      | Excluded Contexts       | Comma-separated list of context keys on which LangRouter is disabled.               | -                                |
+| langrouter.response_code         | Response Code           | Response code for the redirect to the right context, if the culture key is not set. | HTTP/1.1 302 Found               |
 
 !!! danger "Redirect loops possible"
 
